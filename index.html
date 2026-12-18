@@ -16,8 +16,9 @@
   .polaroid:active{transform:translate(-50%,-50%) rotate(var(--rot,0deg)) scale(1.08)}
   .polaroid img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#e9dcc0}
   #ui{position:absolute;inset:0;pointer-events:none;z-index:10}
-  .topbar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:0 14px;gap:8px}
-  .group{display:flex;gap:8px}
+  .topbar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:0 12px;gap:6px;flex-wrap:wrap}
+  .group{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+  @media (max-width:430px){ .pill{font-size:12px;padding:7px 9px} }
   .pill{pointer-events:auto;border:1px solid rgba(255,225,170,.38);background:rgba(12,20,16,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#ffe9c2;font-size:13px;letter-spacing:.5px;padding:8px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
   .pill:active{transform:scale(.96)}
   .pill.on{background:rgba(255,190,90,.28);border-color:rgba(255,220,150,.85)}
@@ -48,6 +49,15 @@
   .name-box input:focus{border-color:#b8893a}
   .name-box .navrow{display:flex;gap:10px;justify-content:center;margin-top:16px}
   .name-box .navrow button{border:none;border-radius:999px;padding:9px 22px;font-size:14px;cursor:pointer}
+  .toast{position:absolute;left:50%;bottom:22%;transform:translate(-50%,10px);background:rgba(20,30,24,.94);color:#ffe9c2;font-size:13px;padding:10px 18px;border-radius:999px;border:1px solid rgba(255,220,150,.35);opacity:0;transition:.35s;pointer-events:none;z-index:40;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .share-box{width:min(88%,360px);background:#fbf6ec;border-radius:12px;padding:20px 18px 16px;box-shadow:0 20px 60px rgba(0,0,0,.6);text-align:center;transform:scale(.96);transition:transform .3s}
+  .modal.show .share-box{transform:scale(1)}
+  .share-box h3{font-size:16px;color:#3b2a17;letter-spacing:2px;margin-bottom:8px}
+  .share-box p{font-size:12px;color:#7a6543;line-height:1.7;margin-bottom:10px}
+  .share-box textarea{width:100%;height:80px;border:1px solid #d8c39a;border-radius:8px;padding:8px;font-size:11px;color:#5a4527;background:#fffaf0;resize:none;word-break:break-all}
+  .share-box .navrow{display:flex;gap:10px;justify-content:center;margin-top:12px}
+  .share-box .navrow button{border:none;border-radius:999px;padding:9px 20px;font-size:14px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -63,11 +73,12 @@
       <div class="group">
         <button class="pill" id="photoBtn">换照片</button>
         <button class="pill" id="nameBtn">改名字</button>
+        <button class="pill" id="shareBtn">发给朋友</button>
         <button class="pill" id="letterBtn">重读这封信</button>
       </div>
     </div>
     <div id="caption"></div>
-    <div id="hint">点照片看大图 · 「换照片」换成朋友的照片 · 「改名字」改字幕和信里的称呼 · 点树顶星星放星光雨</div>
+    <div id="hint">点照片看大图 · 「换照片」「改名字」换成朋友 · 点星星放星光雨</div>
   </div>
 
   <!-- 大图查看 -->
@@ -106,6 +117,21 @@
     </div>
   </div>
 
+  <!-- 发给朋友 -->
+  <div class="modal" id="shareModal">
+    <div class="share-box">
+      <h3>把这场雪发给朋友</h3>
+      <p>链接里带着你做好的名字和照片，对方点开就能看到你的版本。</p>
+      <textarea id="shareLink" readonly></textarea>
+      <div class="navrow">
+        <button class="btn-red" id="copyShare">复制链接</button>
+        <button class="btn-ghost" id="closeShare">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
   <input id="fileInput" type="file" accept="image/*" multiple hidden>
 </div>
 
@@ -117,6 +143,12 @@
   const canvas = document.getElementById('fx');
   const ctx = canvas.getContext('2d');
   document.getElementById('bg').src = BG;
+
+  // 主角的称呼：默认是「奶蛙」（只是种子模板），做给朋友时一改全改
+  let NAME = '奶蛙';
+  try { NAME = localStorage.getItem('naiwa_xmas_name') || '奶蛙'; } catch (e) {}
+  function syncTitle() { document.title = '我用代码，给' + NAME + '下了一场只属于它的雪'; }
+  syncTitle();
 
   let cw = 0, ch = 0, dpr = 1;
   function resize() {
@@ -175,6 +207,22 @@
     try { localStorage.setItem(STORE_KEY, JSON.stringify(photos)); } catch (e) {}
   }
 
+  // 朋友发来的链接：#d= 里带着名字和照片，优先按链接内容显示
+  (function readShare() {
+    try {
+      const h = location.hash || '';
+      if (h.indexOf('#d=') !== 0) return;
+      const b64 = h.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+      const json = decodeURIComponent(escape(atob(b64)));
+      const data = JSON.parse(json);
+      if (data && typeof data.n === 'string' && data.n.trim()) NAME = data.n.trim().slice(0, 8);
+      if (data && Array.isArray(data.p)) {
+        for (let i = 0; i < photos.length; i++) { if (typeof data.p[i] === 'string' && data.p[i]) photos[i] = data.p[i]; }
+      }
+      refreshPhotos(); syncTitle();
+    } catch (e) {}
+  })();
+
   // 大图查看
   const viewer = document.getElementById('viewer');
   const bigPhoto = document.getElementById('bigPhoto');
@@ -183,7 +231,7 @@
   function openViewer(i) {
     curIdx = (i + photos.length) % photos.length;
     bigPhoto.src = photos[curIdx] || NAIWA;
-    bigCap.textContent = (curIdx + 1) + ' / ' + photos.length + (photos[curIdx] ? '' : ' · 默认奶蛙');
+    bigCap.textContent = (curIdx + 1) + ' / ' + photos.length + (photos[curIdx] ? '' : ' · 默认占位');
     viewer.classList.add('show');
   }
   document.getElementById('prevPhoto').onclick = () => openViewer(curIdx - 1);
@@ -300,8 +348,6 @@
   });
 
   // ================= 文案轮播 =================
-  let NAME = '奶蛙';
-  try { NAME = localStorage.getItem('naiwa_xmas_name') || '奶蛙'; } catch (e) {}
   const captionEl = document.getElementById('caption');
   const CAPS = ['往后的每一场雪，都想和你一起看。', '圣诞快乐，' + NAME + '。', '今年的雪，是专门为你下的。'];
   let capI = 0;
@@ -350,10 +396,52 @@
     CAPS[1] = '圣诞快乐，' + NAME + '。';
     if (capI === 1) captionEl.textContent = CAPS[1];
     letterTitle.textContent = '给' + NAME + '的一封信';
+    syncTitle();
   }
   document.getElementById('nameSave').onclick = () => { applyName(nameInput.value); nameModal.classList.remove('show'); };
   nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { applyName(nameInput.value); nameModal.classList.remove('show'); } });
   setTimeout(() => { if (NAME !== '奶蛙') CAPS[1] = '圣诞快乐，' + NAME + '。'; }, 0);
+
+  // ================= 发给朋友：把名字 + 照片塞进链接 hash =================
+  function shrink(dataUrl, size, q) {
+    return new Promise((res) => {
+      if (!dataUrl) return res('');
+      const im = new Image();
+      im.onload = () => {
+        const c = document.createElement('canvas');
+        const s = Math.min(1, size / Math.max(im.width, im.height));
+        c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        res(c.toDataURL('image/jpeg', q));
+      };
+      im.onerror = () => res('');
+      im.src = dataUrl;
+    });
+  }
+  const shareModal = document.getElementById('shareModal');
+  const shareLinkEl = document.getElementById('shareLink');
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+  function showToast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200); }
+  document.getElementById('shareBtn').onclick = async () => {
+    showToast('正在生成给朋友的链接…');
+    const small = [];
+    for (let i = 0; i < photos.length; i++) small.push(await shrink(photos[i] || NAIWA, 260, 0.72));
+    const json = JSON.stringify({ n: NAME, p: small });
+    const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const url = location.href.split('#')[0] + '#d=' + b64;
+    shareLinkEl.value = url;
+    shareModal.classList.add('show');
+    try { await navigator.clipboard.writeText(url); showToast('链接已复制，去发给朋友吧'); }
+    catch (e) { showToast('链接已生成，点「复制链接」'); }
+  };
+  document.getElementById('copyShare').onclick = async () => {
+    shareLinkEl.focus(); shareLinkEl.select();
+    try { await navigator.clipboard.writeText(shareLinkEl.value); showToast('已复制'); }
+    catch (e) { try { document.execCommand('copy'); showToast('已复制'); } catch (e2) { showToast('请长按链接手动复制'); } }
+  };
+  document.getElementById('closeShare').onclick = () => shareModal.classList.remove('show');
+  shareModal.addEventListener('click', (e) => { if (e.target === shareModal) shareModal.classList.remove('show'); });
 
   // ================= 音乐：Jingle Bells 八音盒 =================
   const NOTE = { C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, A4: 440.0, B4: 493.88, C5: 523.25 };
