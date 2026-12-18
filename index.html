@@ -41,6 +41,13 @@
   .paper p{font-family:"Kaiti SC",KaiTi,"STKaiti",serif;font-size:15px;line-height:2;letter-spacing:1px;min-height:160px;white-space:pre-wrap}
   .paper .sign{text-align:right;margin-top:10px;font-size:12px;opacity:.7}
   .paper button{display:block;margin:16px auto 0;border:none;border-radius:999px;background:#8b2f2f;color:#fff3da;font-size:14px;padding:9px 30px;letter-spacing:2px;cursor:pointer}
+  .name-box{width:min(84%,330px);background:#fbf6ec;border-radius:12px;padding:22px 20px 18px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.6);transform:scale(.94);transition:transform .3s}
+  .modal.show .name-box{transform:scale(1)}
+  .name-box h2{font-size:16px;color:#3b2a17;letter-spacing:2px;margin-bottom:14px;font-weight:600}
+  .name-box input{width:100%;border:1px solid #d8c39a;border-radius:8px;padding:10px 12px;font-size:16px;text-align:center;outline:none;background:#fffaf0;color:#3b2a17}
+  .name-box input:focus{border-color:#b8893a}
+  .name-box .navrow{display:flex;gap:10px;justify-content:center;margin-top:16px}
+  .name-box .navrow button{border:none;border-radius:999px;padding:9px 22px;font-size:14px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -55,11 +62,12 @@
       <button class="pill" id="musicBtn">♪ 圣诞星</button>
       <div class="group">
         <button class="pill" id="photoBtn">换照片</button>
+        <button class="pill" id="nameBtn">改名字</button>
         <button class="pill" id="letterBtn">重读这封信</button>
       </div>
     </div>
     <div id="caption"></div>
-    <div id="hint">点照片看大图 · 「换照片」可换成朋友的照片 · 点树顶星星放星光雨</div>
+    <div id="hint">点照片看大图 · 「换照片」换成朋友的照片 · 「改名字」改字幕和信里的称呼 · 点树顶星星放星光雨</div>
   </div>
 
   <!-- 大图查看 -->
@@ -83,6 +91,18 @@
       <p id="letterText"></p>
       <div class="sign">—— 2026 平安夜</div>
       <button id="closeLetter">收下啦</button>
+    </div>
+  </div>
+
+  <!-- 改名字 -->
+  <div class="modal" id="nameModal">
+    <div class="name-box">
+      <h2>要把称呼改成谁？</h2>
+      <input id="nameInput" maxlength="8" placeholder="输入名字，比如：小王">
+      <div class="navrow">
+        <button class="btn-ghost" id="nameCancel">取消</button>
+        <button class="btn-red" id="nameSave">保存</button>
+      </div>
     </div>
   </div>
 
@@ -194,6 +214,9 @@
           photos[(idx % photos.length + photos.length) % photos.length] = url;
           refreshPhotos(); savePhotos();
           if (!replaceAll && k === 0) openViewer(curIdx);
+          if (replaceAll && k === 0 && NAME === '奶蛙') setTimeout(() => {
+            nameInput.value = ''; nameModal.classList.add('show'); setTimeout(() => nameInput.focus(), 80);
+          }, 500);
         };
         im.src = reader.result;
       };
@@ -277,8 +300,10 @@
   });
 
   // ================= 文案轮播 =================
+  let NAME = '奶蛙';
+  try { NAME = localStorage.getItem('naiwa_xmas_name') || '奶蛙'; } catch (e) {}
   const captionEl = document.getElementById('caption');
-  const CAPS = ['往后的每一场雪，都想和你一起看。', '圣诞快乐，奶蛙。', '今年的雪，是专门为你下的。'];
+  const CAPS = ['往后的每一场雪，都想和你一起看。', '圣诞快乐，' + NAME + '。', '今年的雪，是专门为你下的。'];
   let capI = 0;
   captionEl.textContent = CAPS[0];
   requestAnimationFrame(() => captionEl.classList.add('show'));
@@ -290,20 +315,45 @@
 
   // ================= 信 =================
   const letter = document.getElementById('letter');
+  const letterTitle = letter.querySelector('h2');
   const letterText = document.getElementById('letterText');
-  const LETTER = '奶蛙：\n\n今年冬天有点冷，所以我把圣诞树、壁炉和一场雪，都搬进了屏幕里。\n\n树上挂的每一张照片，都是你。\n\n往后的每一场雪，都想和你一起看。\n\n圣诞快乐。';
+  const letterBody = () => NAME + '：\n\n今年冬天有点冷，所以我把圣诞树、壁炉和一场雪，都搬进了屏幕里。\n\n树上挂的每一张照片，都是你。\n\n往后的每一场雪，都想和你一起看。\n\n圣诞快乐。';
   let typeTimer = null;
   function openLetter() {
+    letterTitle.textContent = '给' + NAME + '的一封信';
     letter.classList.add('show');
     letterText.textContent = '';
+    const body = letterBody();
     let i = 0;
     clearInterval(typeTimer);
-    typeTimer = setInterval(() => { letterText.textContent = LETTER.slice(0, ++i); if (i >= LETTER.length) clearInterval(typeTimer); }, 55);
+    typeTimer = setInterval(() => { letterText.textContent = body.slice(0, ++i); if (i >= body.length) clearInterval(typeTimer); }, 55);
   }
   document.getElementById('letterBtn').onclick = openLetter;
   document.getElementById('closeLetter').onclick = () => letter.classList.remove('show');
   letter.addEventListener('click', (e) => { if (e.target === letter) letter.classList.remove('show'); });
   setTimeout(openLetter, 1500);
+
+  // ================= 改名字 =================
+  const nameModal = document.getElementById('nameModal');
+  const nameInput = document.getElementById('nameInput');
+  document.getElementById('nameBtn').onclick = () => {
+    nameInput.value = NAME === '奶蛙' ? '' : NAME;
+    nameModal.classList.add('show');
+    setTimeout(() => nameInput.focus(), 80);
+  };
+  document.getElementById('nameCancel').onclick = () => nameModal.classList.remove('show');
+  nameModal.addEventListener('click', (e) => { if (e.target === nameModal) nameModal.classList.remove('show'); });
+  function applyName(v) {
+    const t = (v || '').trim().slice(0, 8);
+    NAME = t || '奶蛙';
+    try { localStorage.setItem('naiwa_xmas_name', NAME); } catch (e) {}
+    CAPS[1] = '圣诞快乐，' + NAME + '。';
+    if (capI === 1) captionEl.textContent = CAPS[1];
+    letterTitle.textContent = '给' + NAME + '的一封信';
+  }
+  document.getElementById('nameSave').onclick = () => { applyName(nameInput.value); nameModal.classList.remove('show'); };
+  nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { applyName(nameInput.value); nameModal.classList.remove('show'); } });
+  setTimeout(() => { if (NAME !== '奶蛙') CAPS[1] = '圣诞快乐，' + NAME + '。'; }, 0);
 
   // ================= 音乐：Jingle Bells 八音盒 =================
   const NOTE = { C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, A4: 440.0, B4: 493.88, C5: 523.25 };
